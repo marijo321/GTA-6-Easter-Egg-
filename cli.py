@@ -324,7 +324,7 @@ def cmd_exportera(args, _client) -> None:
     if args.sok:
         ids = [h["id"] for h in kb.search_clues(" ".join(args.sok), limit=args.antal)]
     else:
-        ids = [c["id"] for c in kb.recent_clues(limit=args.antal)]
+        ids = [c["id"] for c in kb.top_clues(limit=args.antal)]
     parts = [EXPORT_INSTRUCTIONS]
     if args.fraga:
         parts.append(f"## Min fråga\n\n{args.fraga}\n")

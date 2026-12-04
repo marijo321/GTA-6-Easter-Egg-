@@ -342,7 +342,8 @@ def crawl(start_urls: list[str], depth: int = 1, max_pages: int = 150,
         links = [urljoin(url, a["href"]) for a in soup.select("a[href]")]
         title, text = _page_text(soup)
         score = relevance(title + "\n" + text)
-        if score < min_score:
+        # Sidor man nått via länkar måste själva handla om GTA VI (inte bara ha en meny som nämner spelet).
+        if score < min_score or (d > 0 and not GTA_RE.search(title + " " + url)):
             continue
         if kb.add_clue("webb", f"[{domain}] {title}"[:300], text[:60000], url=url, score=score):
             added += 1

@@ -107,6 +107,14 @@ def recent_clues(limit: int = 30) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def top_clues(limit: int = 200) -> list[dict]:
+    """Ledtrådar sorterade på relevans (flest mysterieord / högst Reddit-poäng först)."""
+    with connect() as con:
+        rows = con.execute("SELECT id, source, url, title, score FROM clues ORDER BY score DESC LIMIT ?",
+                           (limit,)).fetchall()
+    return [dict(r) for r in rows]
+
+
 def save_theory(mystery: str, theory: str, evidence: list, next_steps: list,
                 confidence: str, status: str = "öppen", theory_id: int | None = None) -> int:
     with connect() as con:
