@@ -24,7 +24,29 @@ Claude-agent (Managed Agents, claude-opus-5-5)
   kan avkoda chiffer/koordinater med Python, tittar på dina skärmdumpar och sparar teorier som finns kvar mellan sessioner.
 - Varje svar skiljer på **Bekräftat / Rapporterat / Spekulation**, anger källor och slutar med **Nästa steg**.
 
-## Kom igång
+## 💸 Gratisläge (inget API-konto, inga extra kostnader)
+
+Insamlingen är alltid gratis. För själva analysen kan du använda det Claude-abonnemang du redan har:
+
+**Alternativ A – claude.ai (enklast)**
+```bash
+pip install requests beautifulsoup4
+python cli.py samla reddit
+python cli.py exportera --sok ufo fyr --fraga "Vad betyder ljusen vid fyren och vad ska jag testa?"
+```
+Ladda upp filen `ledtradar_till_claude.md` i en ny chatt på claude.ai. Den innehåller instruktioner, dina
+ledtrådar och tidigare teorier. Utan `--sok` tas de senaste 200 ledtrådarna med.
+
+**Alternativ B – Claude Code**
+Öppna den här mappen i Claude Code. `CLAUDE.md` gör Claude till detektiven: den söker i `mysterier.db`, söker på
+webben och sparar teorier. Fråga till exempel: *"Vilka olösta mysterier finns i databasen och vad är nästa steg?"*
+
+## 💳 API-läge (valfritt, kostar pengar)
+
+Kräver ett konto på platform.claude.com med krediter (separat från claude.ai-abonnemanget). Då körs detektiven
+som en Managed Agent med egna verktyg, kostnadstak per session och kommandona `fraga`, `chatt` och `rapport`.
+
+### Kom igång (API-läge)
 
 ```bash
 pip install -r requirements.txt
@@ -42,7 +64,7 @@ Skapa agenten och miljön (en gång):
 python cli.py setup
 ```
 
-## Användning
+### Användning
 
 ```bash
 python cli.py samla reddit                                  # standard-subreddits + sökord
@@ -85,3 +107,4 @@ python cli.py status
 | `agent_config.py` | Systemprompt, verktyg, modell, nätverkslista |
 | `collectors.py` | Reddit-, GTAForums- och webbinsamlare |
 | `kb.py` | SQLite-kunskapsbas med fulltextsök och teorier |
+| `CLAUDE.md` | Instruktioner som gör Claude Code till detektiven (gratisläget) |

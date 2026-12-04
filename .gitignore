@@ -1,3 +1,5 @@
 __pycache__/
 *.db
 .agent_ids.json
+ledtradar_till_claude.md
+mysterierapport.md
