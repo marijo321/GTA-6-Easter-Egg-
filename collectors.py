@@ -178,3 +178,206 @@ def collect_url(url: str, source: str = "web") -> int | None:
     title = soup.title.get_text(strip=True) if soup.title else url
     text = re.sub(r"\n{3,}", "\n\n", soup.get_text("\n", strip=True))
     return kb.add_clue(source, title, text, url=url)
+
+
+# ======================================================================
+# Hela den öppna webben: sökmotorer + wikis + länkföljning (crawler)
+# ======================================================================
+
+from collections import deque
+from urllib.parse import parse_qs, quote, unquote, urlparse
+from urllib.robotparser import RobotFileParser
+
+# Sökfraser på flera språk – mysterier diskuteras över hela världen.
+DEFAULT_WEB_QUERIES = [
+    "GTA 6 unsolved mystery", "GTA VI unsolved mysteries", "GTA 6 easter eggs unsolved",
+    "GTA 6 secret no one has found", "GTA 6 mystery theory", "GTA 6 cipher code solved",
+    "GTA 6 mural meaning", "GTA 6 UFO", "GTA 6 bigfoot", "GTA 6 ghost", "GTA 6 cult",
+    "GTA 6 datamine mystery", "GTA 6 hidden message", "GTA 6 strange encounter",
+    "GTA VI Leonida secrets", "GTA 6 easter egg real life reference Florida",
+    "GTA 6 easter egg reference to GTA Vice City", "GTA 6 easter egg reference to GTA San Andreas",
+    "GTA 6 misterio sin resolver", "GTA 6 mystère non résolu", "GTA 6 Geheimnis ungelöst",
+    "GTA 6 mistério não resolvido", "GTA 6 тайна пасхалка", "GTA 6 mysterium olöst",
+    "GTA 6 mistero irrisolto", "GTA 6 tajemnica easter egg",
+]
+
+# Sajter som kräver inloggning, inte går att läsa automatiskt, eller bara är brus.
+SKIP_DOMAINS = (
+    "facebook.com", "instagram.com", "tiktok.com", "discord.com", "discord.gg", "x.com", "twitter.com",
+    "accounts.google.com", "login.", "pinterest.", "amazon.", "ebay.", "store.steampowered.com",
+    "duckduckgo.com", "bing.com", "google.com/search",
+)
+SKIP_EXT = re.compile(r"\.(jpe?g|png|gif|webp|svg|mp4|webm|mp3|zip|rar|7z|exe|msi|apk|pdf|iso)(\?|$)", re.I)
+
+GTA_RE = re.compile(r"\b(gta\s*(6|vi)|grand theft auto\s*(6|vi)|leonida|vice city)\b", re.I)
+MYSTERY_RE = re.compile(
+    r"\b(myster\w*|easter egg\w*|secret\w*|unsolved|cipher|clue\w*|hidden|ufo\w*|alien\w*|bigfoot|ghost\w*|"
+    r"cult\w*|mural\w*|datamin\w*|theor\w*|misterio\w*|mystère\w*|geheimnis\w*|mistério\w*|mistero\w*|"
+    r"тайн\w*|пасхалк\w*|hemlig\w*|ledtråd\w*)\b", re.I)
+
+_robots: dict[str, RobotFileParser | None] = {}
+
+
+def _allowed(url: str) -> bool:
+    """Respekterar robots.txt och hoppar över sajter som inte går/bör skrapas."""
+    if SKIP_EXT.search(url) or any(d in url for d in SKIP_DOMAINS):
+        return False
+    p = urlparse(url)
+    if p.scheme not in ("http", "https"):
+        return False
+    host = f"{p.scheme}://{p.netloc}"
+    if host not in _robots:
+        try:
+            r = _session.get(host + "/robots.txt", timeout=15)
+            rp = RobotFileParser()
+            rp.parse(r.text.splitlines() if r.status_code == 200 else [])
+            _robots[host] = rp
+        except requests.RequestException:
+            _robots[host] = None
+    rp = _robots[host]
+    return rp is None or rp.can_fetch(USER_AGENT, url)
+
+
+def _page_text(soup: BeautifulSoup) -> tuple[str, str]:
+    title = soup.title.get_text(strip=True) if soup.title else ""
+    meta = []
+    for key in ("og:description", "description"):
+        tag = soup.find("meta", attrs={"property": key}) or soup.find("meta", attrs={"name": key})
+        if tag and tag.get("content"):
+            meta.append(tag["content"].strip())
+    for tag in soup(["script", "style", "nav", "footer", "header", "aside", "form", "noscript"]):
+        tag.decompose()
+    text = re.sub(r"\n{3,}", "\n\n", soup.get_text("\n", strip=True))
+    if meta:
+        text = "\n".join(dict.fromkeys(meta)) + "\n\n" + text
+    return title, text
+
+
+def relevance(text: str) -> int:
+    """0 = irrelevant. Kräver att GTA VI nämns och räknar mysterieord."""
+    if not GTA_RE.search(text):
+        return 0
+    return len(MYSTERY_RE.findall(text))
+
+
+# ------------------------------------------------------------------ sökmotorer
+
+def _decode_ddg(href: str) -> str:
+    if "uddg=" in href:
+        return unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
+    return href
+
+
+def search_web(query: str, max_results: int = 20) -> list[str]:
+    """Söker på DuckDuckGo (HTML-versionen), med Bing som reserv. Returnerar URL:er."""
+    urls: list[str] = []
+    try:
+        time.sleep(PAUSE * 2)
+        r = _session.post("https://html.duckduckgo.com/html/", data={"q": query}, timeout=30)
+        r.raise_for_status()
+        for a in BeautifulSoup(r.text, "html.parser").select("a.result__a"):
+            u = _decode_ddg(a.get("href", ""))
+            if u.startswith("http") and u not in urls:
+                urls.append(u)
+    except requests.RequestException as e:
+        print(f"  DuckDuckGo: {e.__class__.__name__}")
+    if not urls:
+        try:
+            time.sleep(PAUSE * 2)
+            r = _session.get(f"https://www.bing.com/search?q={quote(query)}&count=30", timeout=30)
+            r.raise_for_status()
+            for a in BeautifulSoup(r.text, "html.parser").select("li.b_algo h2 a"):
+                u = a.get("href", "")
+                if u.startswith("http") and u not in urls:
+                    urls.append(u)
+        except requests.RequestException as e:
+            print(f"  Bing: {e.__class__.__name__}")
+    return urls[:max_results]
+
+
+def search_wiki(query: str, wiki: str = "https://gta.fandom.com", max_results: int = 20) -> list[str]:
+    """Söker i en MediaWiki-wiki (t.ex. GTA Wiki på Fandom) via dess öppna API."""
+    try:
+        time.sleep(PAUSE)
+        r = _session.get(f"{wiki}/api.php", params={
+            "action": "query", "list": "search", "srsearch": query, "srlimit": max_results, "format": "json",
+        }, timeout=30)
+        r.raise_for_status()
+        hits = r.json().get("query", {}).get("search", [])
+        return [f"{wiki}/wiki/{quote(h['title'].replace(' ', '_'))}" for h in hits]
+    except (requests.RequestException, ValueError) as e:
+        print(f"  Wiki {wiki}: {e.__class__.__name__}")
+        return []
+
+
+# ---------------------------------------------------------------------- crawler
+
+def crawl(start_urls: list[str], depth: int = 1, max_pages: int = 150,
+          max_per_domain: int = 25, min_score: int = 2) -> int:
+    """Besöker sidorna, sparar de relevanta och följer deras länkar `depth` steg vidare.
+    Länkar följs bara från sidor som själva handlar om GTA VI-mysterier."""
+    queue = deque((u, 0) for u in start_urls)
+    seen: set[str] = set()
+    per_domain: dict[str, int] = {}
+    visited = added = 0
+    while queue and visited < max_pages:
+        url, d = queue.popleft()
+        url = url.split("#")[0]
+        if url in seen:
+            continue
+        seen.add(url)
+        domain = urlparse(url).netloc.removeprefix("www.")
+        if per_domain.get(domain, 0) >= max_per_domain or not _allowed(url):
+            continue
+        try:
+            time.sleep(PAUSE)
+            r = _session.get(url, timeout=30)
+            if r.status_code != 200 or "html" not in r.headers.get("content-type", ""):
+                continue
+        except requests.RequestException:
+            continue
+        visited += 1
+        per_domain[domain] = per_domain.get(domain, 0) + 1
+        soup = BeautifulSoup(r.text, "html.parser")
+        links = [urljoin(url, a["href"]) for a in soup.select("a[href]")]
+        title, text = _page_text(soup)
+        score = relevance(title + "\n" + text)
+        if score < min_score:
+            continue
+        if kb.add_clue("webb", f"[{domain}] {title}"[:300], text[:60000], url=url, score=score):
+            added += 1
+            print(f"  + ({score:>3}) {domain}: {title[:80]}")
+        if d < depth:
+            for link in links:
+                if link.split("#")[0] not in seen and (GTA_RE.search(link) or MYSTERY_RE.search(link)
+                                                       or urlparse(link).netloc.removeprefix("www.") == domain):
+                    queue.append((link, d + 1))
+    print(f"  Besökte {visited} sidor, sparade {added} nya.")
+    return added
+
+
+def collect_web(queries: list[str] | None = None, results_per_query: int = 15,
+                depth: int = 1, max_pages: int = 300) -> int:
+    """Söker på hela webben + GTA-wikis och följer länkarna vidare."""
+    start: list[str] = []
+    for q in queries or DEFAULT_WEB_QUERIES:
+        found = search_web(q, results_per_query)
+        print(f"  Sökning '{q}': {len(found)} träffar")
+        start += [u for u in found if u not in start]
+    for q in ["GTA VI easter eggs", "GTA VI mysteries", "Leonida secrets", "GTA VI myths"]:
+        start += [u for u in search_wiki(q) if u not in start]
+    print(f"Startar genomsökning från {len(start)} sidor (djup {depth}, max {max_pages} sidor)…")
+    return crawl(start, depth=depth, max_pages=max_pages)
+
+
+def collect_links_from_clues(max_pages: int = 150) -> int:
+    """Följer länkar som nämns i redan insamlade inlägg (Reddit/forum -> bloggar, wikis, YouTube m.m.)."""
+    urls: list[str] = []
+    with kb.connect() as con:
+        for (body,) in con.execute("SELECT body FROM clues WHERE source != 'webb'"):
+            for u in re.findall(r"https?://[^\s)\]>\"']+", body or ""):
+                u = u.rstrip(".,;:!?")
+                if u not in urls and "reddit.com" not in u:
+                    urls.append(u)
+    print(f"Hittade {len(urls)} länkar i insamlade inlägg.")
+    return crawl(urls, depth=0, max_pages=max_pages, min_score=1)

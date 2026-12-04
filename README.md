@@ -31,10 +31,11 @@ Insamlingen är alltid gratis. För själva analysen kan du använda det Claude-
 **Alternativ A – claude.ai (enklast)**
 ```bash
 pip install requests beautifulsoup4
-python cli.py samla reddit
+python cli.py samla allt
 python cli.py exportera --sok ufo fyr --fraga "Vad betyder ljusen vid fyren och vad ska jag testa?"
 ```
-Ladda upp filen `ledtradar_till_claude.md` i en ny chatt på claude.ai. Den innehåller instruktioner, dina
+Ladda upp filen `ledtradar_till_claude.md` i en ny chatt på claude.ai. Slå på **webbsökning** i chatten
+(knappen för verktyg/sökning under textrutan) så letar Claude även efter nytt material på nätet medan den svarar. Den innehåller instruktioner, dina
 ledtrådar och tidigare teorier. Utan `--sok` tas de senaste 200 ledtrådarna med.
 
 **Alternativ B – Claude Code**
@@ -67,6 +68,10 @@ python cli.py setup
 ### Användning
 
 ```bash
+python cli.py samla allt                                    # Reddit + GTAForums + hela webben + länkar
+python cli.py samla webb                                    # sökmotorer (26 sökfraser, 9 språk) + GTA-wikis + länkföljning
+python cli.py samla webb --sok "gta 6 lighthouse morse" --djup 2
+python cli.py samla lankar                                  # följ länkar som nämns i insamlade inlägg
 python cli.py samla reddit                                  # standard-subreddits + sökord
 python cli.py samla reddit --sub GTA6 --sok "ufo" "cipher" --period month
 python cli.py samla gtaforums --trad https://gtaforums.com/topic/<tråd>/ --sidor 10
@@ -97,6 +102,10 @@ python cli.py status
 - **Data:** sessionshistorik sparas hos Anthropic tills du raderar den. Din ledtrådsdatabas ligger lokalt i `mysterier.db`.
 - **Ändra agenten:** redigera `agent_config.py` (systemprompt, verktyg, effort) och kör `python cli.py setup --uppdatera`
   – det skapar en ny version i stället för en ny agent.
+- **Webbinsamlingen** söker via DuckDuckGo (med Bing som reserv) och GTA Wiki, besöker träffarna och följer länkar
+  vidare. Bara sidor som nämner GTA VI *och* mysterieord sparas. Den följer robots.txt och hoppar över sajter som kräver
+  inloggning (Discord, TikTok, Instagram, Facebook, X). Sökmotorer kan tillfälligt blockera för många sökningar –
+  vänta då en stund och kör igen.
 - Respektera sajternas villkor; insamlarna pausar mellan anropen och hämtar bara publika sidor.
 
 ## Filer

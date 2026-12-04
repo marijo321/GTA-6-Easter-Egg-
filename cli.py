@@ -3,6 +3,8 @@
 
 Exempel:
     python cli.py setup                         # skapa agent + miljö (en gång)
+    python cli.py samla allt                    # Reddit + GTAForums + hela webben + länkar
+    python cli.py samla webb --sok "gta 6 lighthouse mystery"
     python cli.py samla reddit                  # hämta mysterietrådar från Reddit
     python cli.py samla gtaforums --trad URL    # hämta en GTAForums-tråd
     python cli.py samla url URL                 # spara en webbsida som ledtråd
@@ -308,7 +310,8 @@ Arbetssätt:
 - Jämför med tidigare Rockstar-mysterier (Mount Chiliad, Bigfoot, Infinity Killer, Epsilon, Jetpack,
   RDR2:s märkliga möten) och med verklighetens Florida (Miami, Keys, Everglades, lokala legender).
 - Avkoda chiffer, koordinater, siffror, morse och anagram själv och visa hur.
-- Sök gärna på webben efter nyare information om du kan.
+- Använd din webbsökning flitigt: sök på flera språk efter nyare trådar, videor, wikis och dataminade fynd
+  om varje mysterium, och kontrollera om något redan har lösts sedan ledtrådarna samlades in.
 - Avsluta alltid med **Nästa steg**: konkreta, testbara saker att göra i spelet, rangordnade, samt vad som
   skulle bevisa eller motbevisa teorin.
 
@@ -362,6 +365,22 @@ def cmd_samla(args, _client) -> None:
             sys.exit("Ange --trad URL eller --forum URL")
         n = sum(collectors.collect_gtaforums_thread(u, args.sidor) for u in args.trad or [])
         n += sum(collectors.collect_gtaforums_forum(u, args.antal, args.sidor) for u in args.forum or [])
+    elif args.kalla == "webb":
+        queries = [" ".join(args.sok)] if args.sok else None
+        n = collectors.collect_web(queries, depth=args.djup, max_pages=args.max_sidor)
+    elif args.kalla == "lankar":
+        n = collectors.collect_links_from_clues(max_pages=args.max_sidor)
+    elif args.kalla == "allt":
+        print("== 1/4 Reddit ==")
+        n = collectors.collect_reddit(limit=args.antal, time_filter=args.period)
+        print("== 2/4 GTAForums ==")
+        threads = [u for u in collectors.search_web("site:gtaforums.com GTA 6 mystery easter egg unsolved", 30)
+                   if "gtaforums.com/topic/" in u]
+        n += sum(collectors.collect_gtaforums_thread(u, max_pages=3) for u in threads)
+        print("== 3/4 Hela webben (sökmotorer + wikis + länkföljning) ==")
+        n += collectors.collect_web(depth=args.djup, max_pages=args.max_sidor)
+        print("== 4/4 Länkar som nämns i inläggen ==")
+        n += collectors.collect_links_from_clues(max_pages=args.max_sidor // 2)
     else:
         n = sum(1 for u in args.url if collectors.collect_url(u))
     print(f"✅ {n} nya ledtrådar sparade. {kb.stats()}")
@@ -403,10 +422,13 @@ def main() -> None:
     s.set_defaults(func=cmd_setup)
 
     s = sub.add_parser("samla", help="Samla in ledtrådar")
-    s.add_argument("kalla", choices=["reddit", "gtaforums", "url"])
+    s.add_argument("kalla", choices=["allt", "webb", "lankar", "reddit", "gtaforums", "url"],
+                   help="allt = Reddit + GTAForums + hela webben + länkar i inläggen")
     s.add_argument("url", nargs="*", help="(för 'url') sidor att spara")
     s.add_argument("--sub", nargs="+", help="Subreddits (standard: GTA6 GTAVI GTA6_mysteries chiliadmystery)")
-    s.add_argument("--sok", nargs="+", help="Sökord på Reddit")
+    s.add_argument("--sok", nargs="+", help="Egna sökord (Reddit eller webb)")
+    s.add_argument("--djup", type=int, default=1, help="(webb) Hur många länksteg som följs vidare")
+    s.add_argument("--max-sidor", type=int, default=300, help="(webb/lankar) Max antal sidor att besöka")
     s.add_argument("--period", default="year", choices=["day", "week", "month", "year", "all"])
     s.add_argument("--utan-kommentarer", action="store_true")
     s.add_argument("--trad", nargs="+", help="GTAForums-tråd(ar)")
