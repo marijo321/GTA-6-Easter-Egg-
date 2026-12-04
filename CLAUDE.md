@@ -40,4 +40,7 @@ That page cannot browse; YOU are the live part. When the user asks you to invest
 3. Write results back with ArtifactData `update` on `cases/<id>` (pin `if_version`): fields `facts` ([{k:"b"|"r"|"s", t}]),
    `theory`, `next` (list of steps), `status` ("olöst"|"delvis"|"löst"), `place`. New mystery: `set` a new doc with `order: 50`.
    Only set "löst" when several sources confirm it. Save sources' key claims as facts, not whole pages.
-4. Reply in Swedish with what you found, what changed in the case file, and links to sources.
+4. Read the collection `lessons` first: they are general tricks learned from earlier cases (how Rockstar hides codes,
+   time windows, symbol tables). Apply them. When a case teaches a NEW general trick, add it with ArtifactData `set`
+   on `lessons/<new id>` with `{t: "<one Swedish sentence>", added: <ms timestamp>}`.
+5. Reply in Swedish with what you found, what changed in the case file, and links to sources.
